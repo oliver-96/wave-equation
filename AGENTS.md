@@ -35,10 +35,11 @@ check` will work; use the standard-library test command above and/or a quick
 ## Conventions
 
 - **Keep physics and UI separate.** Numerical/model code belongs in
-  `src/pipe_wave/acoustic_simulation.py`, `src/pipe_wave/membrane.py`, or
-  `src/pipe_wave/system.py` and must not import matplotlib. Shared boundary
-  contracts live in `src/pipe_wave/boundaries.py`; reusable constructor values
-  live in `src/pipe_wave/config.py`. Visualization/animation/widget code
+  `src/pipe_wave/acoustic_simulation.py`, `src/pipe_wave/membrane.py`,
+  `src/pipe_wave/analysis.py`, or `src/pipe_wave/system.py` and must not
+  import matplotlib. Shared boundary contracts live in
+  `src/pipe_wave/boundaries.py`; reusable constructor values live in
+  `src/pipe_wave/config.py`. Visualization/animation/widget code
   belongs in `src/pipe_wave/app.py`. `src/pipe_wave/run.py` is intentionally a
   thin wrapper only (console-script entry point) — don't grow it.
 - **Boundary conditions are side-specific and validated.** Valid values live
@@ -64,7 +65,13 @@ check` will work; use the standard-library test command above and/or a quick
 
 ## Verifying a change
 
-There's no test suite, so verify manually:
+Run the standard-library test suite and/or verify manually:
+
+```sh
+uv run python -m unittest discover -s tests -v
+```
+
+For a quick coupled-model smoke check:
 
 ```sh
 uv run python -c "

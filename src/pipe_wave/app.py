@@ -14,7 +14,7 @@ from pipe_wave.analysis import (
     reflection_coefficient_magnitude,
     specific_mechanical_impedance,
 )
-from pipe_wave.config import MembraneConfig, PipeConfig, default_coupled_configs
+from pipe_wave.config import default_coupled_configs
 from pipe_wave.system import CoupledPipeSystem
 
 
@@ -111,51 +111,4 @@ def run_app() -> None:
         blit=False,
     )
 
-    plt.show()
-
-
-def run_frequency_response() -> None:
-    """Plot the membrane's late-window displacement response to a frequency sweep."""
-    frequencies = np.arange(100.0, 1_001.0, 50.0)
-    simulation_duration = 0.05
-    measurement_duration = simulation_duration / 2
-    amplitudes = []
-
-    for frequency in frequencies:
-        membrane_config = MembraneConfig(
-            mass=0.01,
-            damping=0.02,
-            stiffness=100.0,
-            area=0.01,
-            dt=1e-6,
-        )
-        pipe_config = PipeConfig(
-            dt=membrane_config.dt,
-            left_boundary="velocity_source",
-            right_boundary="membrane",
-            source_amplitude=0.0001,
-            source_frequency=frequency,
-            cross_sectional_area=membrane_config.area,
-        )
-        system = CoupledPipeSystem.from_configs(pipe_config, membrane_config)
-        measurement_start = simulation_duration - measurement_duration
-        minimum_displacement = float("inf")
-        maximum_displacement = float("-inf")
-
-        while system.pipe.time < simulation_duration:
-            system.step()
-            if system.pipe.time >= measurement_start:
-                assert system.membrane is not None
-                displacement = system.membrane.displacement
-                minimum_displacement = min(minimum_displacement, displacement)
-                maximum_displacement = max(maximum_displacement, displacement)
-
-        amplitudes.append((maximum_displacement - minimum_displacement) / 2)
-
-    response_ax = plt.figure(layout="constrained").subplots()
-    response_ax.plot(frequencies, amplitudes, marker="o", color="tab:orange")
-    response_ax.set_xlabel("Input frequency (Hz)")
-    response_ax.set_ylabel("Membrane displacement amplitude (m)")
-    response_ax.set_title("Membrane frequency response")
-    response_ax.grid()
     plt.show()

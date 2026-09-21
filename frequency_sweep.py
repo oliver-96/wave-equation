@@ -4,13 +4,13 @@ Run with ``uv run python frequency_sweep.py``.
 """
 
 from dataclasses import replace
-from math import ceil
 from time import perf_counter
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from pipe_wave.analysis import (
+    measurement_steps,
     reflection_coefficient,
     simulated_specific_mechanical_impedance,
     simulated_reflection_coefficient,
@@ -26,12 +26,6 @@ SETTLING_DURATION = 0.3
 MINIMUM_MEASUREMENT_DURATION = 0.2
 
 
-def measurement_steps(frequency: float, dt: float) -> int:
-    """Return steps for at least 0.2 s and an integer number of drive cycles."""
-    measurement_cycles = ceil(MINIMUM_MEASUREMENT_DURATION * frequency)
-    return round(measurement_cycles / (frequency * dt))
-
-
 def steady_state_response(
     pipe_config: PipeConfig, membrane_config: MembraneConfig
 ) -> tuple[complex, complex]:
@@ -42,6 +36,7 @@ def steady_state_response(
     sample_count = measurement_steps(
         pipe_config.source_frequency,
         pipe_config.dt,
+        minimum_duration=MINIMUM_MEASUREMENT_DURATION,
     )
     pressure_samples = np.empty(sample_count)
     velocity_samples = np.empty(sample_count)

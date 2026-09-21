@@ -8,24 +8,27 @@ wave-equation/
 ├── README.md
 ├── AGENTS.md
 ├── ARCHITECTURE.md             (this file)
+├── frequency_sweep.py          analytical/simulated impedance comparison plot
 └── src/pipe_wave/
     ├── __init__.py             re-exports the supported package API
     ├── run.py                  thin entry point: simulate() -> app.run_app()
     ├── boundaries.py           side-specific boundary types and device protocol
     ├── config.py               immutable PipeConfig and MembraneConfig values
+    ├── analysis.py              impedance, reflection, and phasor helpers
     ├── membrane.py             membrane mass–spring–damper model (Membrane)
     ├── acoustic_simulation.py  acoustic numerical model (WaveSimulation)
     ├── system.py               CoupledPipeSystem composition wrapper
     └── app.py                  matplotlib figure/animation setup — the UI layer
 ```
 
-**Import direction**: `run.py` → `app.py` → `system.py` →
-(`acoustic_simulation.py`, `membrane.py`, `config.py`).
+**Import direction**: `run.py` → `app.py` → (`system.py`, `config.py`,
+`analysis.py`), with `system.py` composing `acoustic_simulation.py`,
+`membrane.py`, and `config.py`.
 `acoustic_simulation.py` depends only on the boundary-device protocol in
-`boundaries.py`, not on a concrete membrane. The model modules have no
-knowledge of matplotlib or how the simulation is visualized, so they can be
-imported and driven headlessly (scripts, tests, notebooks) without pulling in
-a plotting backend.
+`boundaries.py`, not on a concrete membrane. The physics and analysis modules
+have no knowledge of matplotlib or how the simulation is visualized, so they
+can be imported and driven headlessly (scripts, tests, notebooks) without
+pulling in a plotting backend.
 
 ## The physics model (`acoustic_simulation.py`)
 
@@ -90,6 +93,27 @@ method combines that mechanics with the final half-cell acoustic momentum
 equation, then returns outward volume velocity. This keeps membrane-specific
 mass, damping, stiffness, and displacement out of the acoustic solver.
 
+## Analytical and measurement helpers (`analysis.py`)
+
+`analysis.py` provides analytical quantities for a configured membrane and
+single-frequency measurements from simulation samples:
+
+- `specific_mechanical_impedance()` returns pressure-to-normal-velocity
+  impedance in Pa·s/m.
+- `reflection_coefficient()` and `reflection_coefficient_magnitude()` convert
+  a specific impedance to the pressure reflection coefficient using the pipe
+  characteristic impedance, `density * sound_speed`.
+- `single_frequency_phasor()` extracts a complex amplitude from equally shaped
+  signal and time arrays; the simulated impedance/reflection helpers use it to
+  measure the membrane boundary in a late, steady-state window.
+- `measurement_steps()` selects a sample count that covers a caller-specified
+  minimum duration and an integer number of drive cycles.
+
+`frequency_sweep.py` is a standalone plotting script. It sweeps 10–200 Hz
+for several damping coefficients, lets each coupled model settle, measures an
+integer number of drive cycles (and at least 0.2 s), then overlays the
+analytical and simulated impedance, phase, and reflection magnitude.
+
 ## The visualization layer (`app.py`)
 
 `run_app()` owns everything matplotlib-related:
@@ -97,7 +121,9 @@ mass, damping, stiffness, and displacement out of the acoustic solver.
 - Builds `PipeConfig` and `MembraneConfig` values, then creates one
   `CoupledPipeSystem` with a pipe and right-boundary membrane.
 - Sets up a `matplotlib` figure with an instantaneous pressure-profile plot,
-  a rolling membrane-displacement trace, and an elapsed-time text label.
+  a rolling membrane-displacement trace, an elapsed-time text label, and a
+  readout of analytical membrane impedance and reflection magnitude at the
+  source frequency.
 - Drives the simulation forward with `FuncAnimation`, calling
   `system.advance(...)` once per animation frame and updating the line
   data. Blitting is disabled because the membrane trace scrolls and rescales

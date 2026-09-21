@@ -13,20 +13,30 @@ from pipe_wave import (
     WaveSimulation,
 )
 from pipe_wave.analysis import (
+    measurement_steps,
     reflection_coefficient_magnitude,
     simulated_reflection_coefficient,
     simulated_specific_mechanical_impedance,
     specific_mechanical_impedance,
 )
 from pipe_wave.config import default_coupled_configs
-from frequency_sweep import measurement_steps
 
 
 class WaveSimulationConfigurationTests(unittest.TestCase):
     def test_sweep_samples_an_integer_number_of_cycles_for_at_least_0_2_s(self) -> None:
-        self.assertEqual(measurement_steps(10.0, 10e-6), 20_000)
-        self.assertEqual(measurement_steps(11.0, 10e-6), 27_273)
-        self.assertEqual(measurement_steps(200.0, 10e-6), 20_000)
+        duration = 0.2
+        self.assertEqual(
+            measurement_steps(10.0, 10e-6, minimum_duration=duration),
+            20_000,
+        )
+        self.assertEqual(
+            measurement_steps(11.0, 10e-6, minimum_duration=duration),
+            27_273,
+        )
+        self.assertEqual(
+            measurement_steps(200.0, 10e-6, minimum_duration=duration),
+            20_000,
+        )
 
     def test_simulated_impedance_uses_single_frequency_phasors(self) -> None:
         frequency = 5.0

@@ -1,8 +1,18 @@
 """Analytical quantities for coupled pipe and membrane models."""
 
+from math import ceil
+
 import numpy as np
 
 from pipe_wave.config import MembraneConfig
+
+
+def measurement_steps(
+    frequency: float, dt: float, *, minimum_duration: float
+) -> int:
+    """Return steps covering ``minimum_duration`` and whole drive cycles."""
+    measurement_cycles = ceil(minimum_duration * frequency)
+    return round(measurement_cycles / (frequency * dt))
 
 
 def specific_mechanical_impedance(

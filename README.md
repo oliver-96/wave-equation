@@ -24,17 +24,33 @@ uv run python -m unittest discover -s tests -v
 
 The checks cover configuration, the half-cell membrane coupling, the rigid
 membrane limit (which approaches a closed pipe), and the expected reduction
-and broadening of resonance response as membrane damping increases.
+and broadening of resonance response as membrane damping increases. They also
+cover the analytical and simulated mechanical-impedance/reflection helpers.
 
 Boundary conditions and source parameters (amplitude, frequency,
 left/right boundary kind) are currently set in code. The acoustic model is
 `WaveSimulation` in `src/pipe_wave/acoustic_simulation.py`; the coupled
 membrane model is `Membrane` in `src/pipe_wave/membrane.py`. Reusable
 `PipeConfig` and `MembraneConfig` values are assembled into a
-`CoupledPipeSystem` in `src/pipe_wave/app.py`.
+`CoupledPipeSystem` in `src/pipe_wave/system.py`.
 
 The live display shows both the instantaneous pressure profile along the tube
-and a rolling trace of membrane displacement.
+and a rolling trace of membrane displacement. It also reports the membrane's
+analytical specific mechanical impedance and pressure reflection-coefficient
+magnitude at the current source frequency.
+
+## Frequency sweep
+
+To compare the analytical membrane impedance and reflection coefficient with
+late-window measurements from the coupled simulation, run:
+
+```sh
+uv run python frequency_sweep.py
+```
+
+The sweep opens three plots across 10–200 Hz for several damping values. It
+simulates each point to steady state before measuring, so it takes noticeably
+longer than the live animation.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the code is laid out
 and how the numerical model works, and [`AGENTS.md`](AGENTS.md) for
