@@ -12,9 +12,112 @@ from pipe_wave import (
     PipeConfig,
     WaveSimulation,
 )
+from pipe_wave.analysis import (
+    reflection_coefficient_magnitude,
+    simulated_reflection_coefficient,
+    simulated_specific_mechanical_impedance,
+    specific_mechanical_impedance,
+)
+from pipe_wave.config import default_coupled_configs
+from frequency_sweep import measurement_steps
 
 
 class WaveSimulationConfigurationTests(unittest.TestCase):
+    def test_sweep_samples_an_integer_number_of_cycles_for_at_least_0_2_s(self) -> None:
+        self.assertEqual(measurement_steps(10.0, 10e-6), 20_000)
+        self.assertEqual(measurement_steps(11.0, 10e-6), 27_273)
+        self.assertEqual(measurement_steps(200.0, 10e-6), 20_000)
+
+    def test_simulated_impedance_uses_single_frequency_phasors(self) -> None:
+        frequency = 5.0
+        time_samples = np.arange(1_000) / 1_000
+        angular_frequency = 2 * math.pi * frequency
+        pressure_phasor = 3.0 + 4.0j
+        velocity_phasor = 1.0 - 2.0j
+        pressure_samples = np.real(
+            pressure_phasor * np.exp(1j * angular_frequency * time_samples)
+        )
+        velocity_samples = np.real(
+            velocity_phasor * np.exp(1j * angular_frequency * time_samples)
+        )
+
+        impedance = simulated_specific_mechanical_impedance(
+            pressure_samples,
+            velocity_samples,
+            time_samples,
+            frequency,
+        )
+
+        expected_impedance = pressure_phasor / velocity_phasor
+        self.assertTrue(math.isclose(abs(impedance), abs(expected_impedance)))
+        self.assertTrue(
+            math.isclose(
+                np.angle(impedance),
+                np.angle(expected_impedance),
+            )
+        )
+
+        reflection = simulated_reflection_coefficient(
+            pressure_samples,
+            velocity_samples,
+            time_samples,
+            frequency,
+            density=1.0,
+            sound_speed=1.0,
+        )
+        expected_reflection = (pressure_phasor - velocity_phasor) / (
+            pressure_phasor + velocity_phasor
+        )
+        self.assertTrue(np.allclose(reflection, expected_reflection))
+
+    def test_membrane_records_the_applied_pressure_difference(self) -> None:
+        membrane = Membrane(
+            mass=0.01,
+            damping=0.02,
+            stiffness=100.0,
+            area=0.01,
+            dt=1e-6,
+        )
+
+        membrane.step(2.5)
+
+        self.assertEqual(membrane.pressure_difference, 2.5)
+
+    def test_default_coupled_configs_share_a_safe_time_step(self) -> None:
+        pipe_config, membrane_config = default_coupled_configs()
+
+        self.assertEqual(pipe_config.dt, 10e-6)
+        self.assertEqual(membrane_config.dt, 10e-6)
+        self.assertEqual(pipe_config.left_boundary, "velocity_source")
+        self.assertEqual(pipe_config.right_boundary, "membrane")
+
+    def test_membrane_specific_impedance_and_reflection_magnitude(self) -> None:
+        membrane_config = MembraneConfig(
+            mass=1.0,
+            damping=2.0,
+            stiffness=0.0,
+            area=2.0,
+            dt=1e-6,
+        )
+
+        impedance = specific_mechanical_impedance(membrane_config, frequency=1.0)
+
+        self.assertTrue(math.isclose(abs(impedance), math.sqrt(1 + math.pi**2)))
+        self.assertTrue(
+            math.isclose(
+                math.degrees(np.angle(impedance)),
+                math.degrees(math.atan(math.pi)),
+            )
+        )
+
+        reflection_magnitude = reflection_coefficient_magnitude(
+            impedance,
+            density=1.0,
+            sound_speed=1.0,
+        )
+        expected_reflection = abs((impedance - 1.0) / (impedance + 1.0))
+        self.assertTrue(math.isclose(reflection_magnitude, expected_reflection))
+
     def test_left_source_boundaries_are_supported(self) -> None:
         for boundary in ("pressure_source", "velocity_source"):
             with self.subTest(boundary=boundary):

@@ -31,3 +31,23 @@ class MembraneConfig:
     area: float
     dt: float
     back_pressure: float = 0.0
+
+
+def default_coupled_configs() -> tuple[PipeConfig, MembraneConfig]:
+    """Return the pipe and membrane settings used by the live application."""
+    membrane_config = MembraneConfig(
+        mass=0.01,
+        damping=4.12,
+        stiffness=2900.0,
+        area=0.01,
+        dt=10e-6,
+    )
+    pipe_config = PipeConfig(
+        dt=membrane_config.dt,
+        left_boundary="velocity_source",
+        right_boundary="membrane",
+        source_amplitude=0.0001,
+        source_frequency=80,
+        cross_sectional_area=membrane_config.area,
+    )
+    return pipe_config, membrane_config

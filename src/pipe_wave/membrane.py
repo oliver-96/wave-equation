@@ -38,10 +38,12 @@ class Membrane:
 
         self.displacement = 0.0
         self.velocity = 0.0
+        self.pressure_difference = 0.0
         self.time = 0.0
 
     def step(self, pressure: float) -> None:
         """Advance the mechanical state from a membrane pressure difference."""
+        self.pressure_difference = pressure
         force = pressure * self.area
 
         acceleration = (
