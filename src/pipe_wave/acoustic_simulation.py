@@ -3,8 +3,9 @@
 import numpy as np
 
 from pipe_wave.boundaries import (
+    MassSpringBoundary,
+    MembraneBoundary,
     LeftBoundaryKind,
-    PressureDrivenBoundary,
     RightBoundaryKind,
     _VALID_LEFT_BOUNDARIES,
     _VALID_RIGHT_BOUNDARIES,
@@ -36,7 +37,8 @@ class WaveSimulation:
         source_amplitude: float = 1.0,
         source_frequency: float = 100.0,
         cross_sectional_area: float = 1.0,
-        membrane: PressureDrivenBoundary | None = None,
+        mass_spring: MassSpringBoundary | None = None,
+        membrane: MembraneBoundary | None = None,
     ) -> None:
 
         self.length = length
@@ -47,6 +49,7 @@ class WaveSimulation:
         self.source_amplitude = source_amplitude
         self.source_frequency = source_frequency
         self.cross_sectional_area = cross_sectional_area
+        self.mass_spring = mass_spring
         self.membrane = membrane
 
         if cross_sectional_area <= 0:
@@ -61,13 +64,20 @@ class WaveSimulation:
         self.left_boundary = left_boundary
         self.right_boundary = right_boundary
 
-        uses_membrane = (
-            left_boundary == "membrane" or right_boundary == "membrane"
+        uses_mass_spring = (
+            left_boundary == "mass_spring" or right_boundary == "mass_spring"
         )
+        uses_membrane = left_boundary == "membrane" or right_boundary == "membrane"
+        if uses_mass_spring and mass_spring is None:
+            raise ValueError("A mass_spring boundary requires a MassSpring instance")
         if uses_membrane and membrane is None:
             raise ValueError("A membrane boundary requires a Membrane instance")
+        if left_boundary == "mass_spring" and right_boundary == "mass_spring":
+            raise ValueError("One MassSpring instance cannot terminate both pipe ends")
         if left_boundary == "membrane" and right_boundary == "membrane":
             raise ValueError("One Membrane instance cannot terminate both pipe ends")
+        if mass_spring is not None and mass_spring.dt != dt:
+            raise ValueError("mass_spring.dt must equal the pipe time step")
         if membrane is not None and membrane.dt != dt:
             raise ValueError("membrane.dt must equal the pipe time step")
 
@@ -86,7 +96,8 @@ class WaveSimulation:
     def from_config(
         cls,
         config: PipeConfig,
-        membrane: PressureDrivenBoundary | None = None,
+        mass_spring: MassSpringBoundary | None = None,
+        membrane: MembraneBoundary | None = None,
     ) -> "WaveSimulation":
         """Construct a simulation from a reusable configuration object."""
         return cls(
@@ -100,6 +111,7 @@ class WaveSimulation:
             source_amplitude=config.source_amplitude,
             source_frequency=config.source_frequency,
             cross_sectional_area=config.cross_sectional_area,
+            mass_spring=mass_spring,
             membrane=membrane,
         )
 
@@ -112,7 +124,9 @@ class WaveSimulation:
           source waveform.
         - ``velocity_source``: drives the boundary velocity directly
           with the source waveform.
-        - ``membrane``: moves the pipe end with a pressure-driven membrane.
+        - ``mass_spring``: moves the pipe end with a lumped mass-spring model.
+        - ``membrane``: moves the pipe end with a pressure-driven, distributed
+          axisymmetric membrane.
         """
 
         # LEFT BOUNDARY
@@ -136,15 +150,20 @@ class WaveSimulation:
         if self.left_boundary == "velocity_source":
             self.velocity[0] = self.source_input()
 
-        if self.left_boundary == "membrane":
-            assert self.membrane is not None
-            volume_velocity = self.membrane.step_from_pipe_cell(
+        if self.left_boundary == "mass_spring":
+            assert self.mass_spring is not None
+            volume_velocity = self.mass_spring.step_from_pipe_cell(
                 self.pressure[0],
                 density=self.rho,
                 half_cell_width=self.dx / 2,
                 pipe_area=self.cross_sectional_area,
             )
             self.velocity[0] = -volume_velocity / self.cross_sectional_area
+
+        if self.left_boundary == "membrane":
+            assert self.membrane is not None
+            self.membrane.step(self.pressure[0])
+            self.velocity[0] = -self.membrane.average_velocity()
 
         # RIGHT BOUNDARY
         if self.right_boundary == "closed":
@@ -156,15 +175,20 @@ class WaveSimulation:
                 * self.pressure[-1]
             )
         
-        if self.right_boundary == "membrane":
-            assert self.membrane is not None
-            volume_velocity = self.membrane.step_from_pipe_cell(
+        if self.right_boundary == "mass_spring":
+            assert self.mass_spring is not None
+            volume_velocity = self.mass_spring.step_from_pipe_cell(
                 self.pressure[-1],
                 density=self.rho,
                 half_cell_width=self.dx / 2,
                 pipe_area=self.cross_sectional_area,
             )
             self.velocity[self.N] = volume_velocity / self.cross_sectional_area
+
+        if self.right_boundary == "membrane":
+            assert self.membrane is not None
+            self.membrane.step(self.pressure[-1])
+            self.velocity[self.N] = self.membrane.average_velocity()
 
     def source_input(self) -> float:
         return self.source_amplitude * np.sin(self.phase)

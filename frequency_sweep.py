@@ -1,4 +1,4 @@
-"""Plot a frequency sweep for the live application's coupled pipe and membrane.
+"""Plot a frequency sweep for the live application's mass-spring boundary.
 
 Run with ``uv run python frequency_sweep.py``.
 """
@@ -16,7 +16,7 @@ from pipe_wave.analysis import (
     simulated_reflection_coefficient,
     specific_mechanical_impedance,
 )
-from pipe_wave.config import MembraneConfig, PipeConfig, default_coupled_configs
+from pipe_wave.config import MassSpringConfig, PipeConfig, default_mass_spring_configs
 from pipe_wave.system import CoupledPipeSystem
 
 
@@ -27,10 +27,13 @@ MINIMUM_MEASUREMENT_DURATION = 0.2
 
 
 def steady_state_response(
-    pipe_config: PipeConfig, membrane_config: MembraneConfig
+    pipe_config: PipeConfig, mass_spring_config: MassSpringConfig
 ) -> tuple[complex, complex]:
     """Return simulated impedance and reflection coefficient from a late window."""
-    system = CoupledPipeSystem.from_configs(pipe_config, membrane_config)
+    system = CoupledPipeSystem.from_configs(
+        pipe_config,
+        mass_spring_config=mass_spring_config,
+    )
     system.advance(SETTLING_DURATION)
 
     sample_count = measurement_steps(
@@ -43,10 +46,10 @@ def steady_state_response(
     time_samples = np.empty(sample_count)
     for step in range(sample_count):
         system.step()
-        assert system.membrane is not None
-        pressure_samples[step] = system.membrane.pressure_difference
-        velocity_samples[step] = system.membrane.velocity
-        time_samples[step] = system.membrane.time
+        assert system.mass_spring is not None
+        pressure_samples[step] = system.mass_spring.pressure_difference
+        velocity_samples[step] = system.mass_spring.velocity
+        time_samples[step] = system.mass_spring.time
 
     return (
         simulated_specific_mechanical_impedance(
@@ -83,8 +86,8 @@ def show_progress(completed: int, total: int, started_at: float) -> None:
 
 
 def main() -> None:
-    """Run the analytical and simulated membrane frequency sweep."""
-    base_pipe_config, base_membrane_config = default_coupled_configs()
+    """Run the analytical and simulated mass-spring frequency sweep."""
+    base_pipe_config, base_mass_spring_config = default_mass_spring_configs()
 
     figure, (impedance_ax, phase_ax, reflection_ax) = plt.subplots(
         1,
@@ -109,10 +112,10 @@ def main() -> None:
     print(f"Running {total_points} simulated sweep points.")
 
     for damping in DAMPING_COEFFICIENTS:
-        membrane_config = replace(base_membrane_config, damping=damping)
+        mass_spring_config = replace(base_mass_spring_config, damping=damping)
         impedance = np.asarray(
             [
-                specific_mechanical_impedance(membrane_config, frequency)
+                specific_mechanical_impedance(mass_spring_config, frequency)
                 for frequency in FREQUENCIES
             ]
         )
@@ -121,7 +124,7 @@ def main() -> None:
         for frequency in FREQUENCIES:
             simulated_impedance, simulated_reflection = steady_state_response(
                 replace(base_pipe_config, source_frequency=frequency),
-                membrane_config,
+                mass_spring_config,
             )
             simulated_impedances.append(simulated_impedance)
             simulated_reflections.append(simulated_reflection)

@@ -13,9 +13,10 @@ wave-equation/
     ├── __init__.py             re-exports the supported package API
     ├── run.py                  thin entry point: simulate() -> app.run_app()
     ├── boundaries.py           side-specific boundary types and device protocol
-    ├── config.py               immutable PipeConfig and MembraneConfig values
+    ├── config.py               immutable PipeConfig, MembraneConfig, and MassSpringConfig values
     ├── analysis.py              impedance, reflection, and phasor helpers
-    ├── membrane.py             membrane mass–spring–damper model (Membrane)
+    ├── membrane.py             distributed axisymmetric membrane model (Membrane)
+    ├── mass_spring.py          lumped mass–spring–damper boundary model
     ├── acoustic_simulation.py  acoustic numerical model (WaveSimulation)
     ├── system.py               CoupledPipeSystem composition wrapper
     └── app.py                  matplotlib figure/animation setup — the UI layer
@@ -58,7 +59,7 @@ Each call to `step()` does, in order:
 
 Set independently via `LeftBoundaryKind` / `RightBoundaryKind` in
 `boundaries.py`. The left end accepts every kind below; the right end accepts
-`open`, `closed`, and `membrane` only. Unsupported side/kind combinations are
+`open`, `closed`, `mass_spring`, and `membrane` only. Unsupported side/kind combinations are
 rejected during construction.
 
 | Kind               | Physical meaning                                   |
@@ -67,15 +68,23 @@ rejected during construction.
 | `open`             | Free end — simple outward-radiating (absorbing) end |
 | `pressure_source`  | Drives the boundary pressure toward the source wave |
 | `velocity_source`  | Drives the boundary velocity directly with the source wave |
-| `membrane`         | End follows the coupled membrane's volume velocity  |
+| `mass_spring`      | End follows the coupled lumped mass–spring model's volume velocity |
+| `membrane`         | End follows the disk-average velocity of a tensioned axisymmetric membrane |
 
-For a `membrane` boundary, the pipe gives the device the nearest cell pressure
+For a `mass_spring` boundary, the pipe gives the device the nearest cell pressure
 and final half-cell geometry. The membrane solves for its wall pressure using
 the acoustic momentum equation over that half-cell, advances its mechanics,
 then returns outward volume velocity. The pipe converts this to end-face
 particle velocity by dividing by `cross_sectional_area`. The application uses
-a `velocity_source` on the left and a `membrane` on the right with matching
+a `velocity_source` on the left and a `mass_spring` on the right with matching
 areas.
+
+For a `membrane` boundary, the pipe passes its adjacent cell pressure directly to
+the axisymmetric membrane model.  The model advances its radial displacement
+and velocity fields, then calculates the disk-area-average velocity as
+`2 / R² ∫₀ᴿ v(r) r dr` with NumPy's trapezoidal integration.  That average is
+the pipe-end velocity (with the sign reversed at the left end because its
+outward normal points in the negative pipe direction).
 
 The driving waveform is a sine oscillator (`source_input()`) built
 from an accumulated `phase` (incremented each step by `2π ·
@@ -83,15 +92,23 @@ source_frequency · dt`) rather than `sin(2π · f · t)` directly — this
 means `source_frequency` can be changed mid-run without a phase
 discontinuity (no sudden jump/impulse injected into the pipe).
 
-## The mechanical model (`membrane.py`)
+## The mass–spring model (`mass_spring.py`)
 
-`Membrane` represents a lumped mass–spring–damper system. It is initialized
+`MassSpring` represents a lumped mass–spring–damper system. It is initialized
 with `mass`, `damping`, `stiffness`, `area`, and `dt`; its state is
 `displacement`, `velocity`, and `time`. Its low-level `step(pressure)` method
 advances from a pressure difference. Its `step_from_pipe_cell(...)` boundary
 method combines that mechanics with the final half-cell acoustic momentum
 equation, then returns outward volume velocity. This keeps membrane-specific
 mass, damping, stiffness, and displacement out of the acoustic solver.
+
+## The distributed membrane model (`membrane.py`)
+
+`Membrane` is a tensioned, damped radial membrane with a fixed
+outer rim.  It uses the axisymmetric radial Laplacian, is driven by the pipe
+pressure at a `membrane` boundary, and supplies its disk-area-average velocity
+back to the pipe.  This is an alternative to—not a replacement for—the
+lumped `MassSpring` boundary.
 
 ## Analytical and measurement helpers (`analysis.py`)
 
@@ -119,11 +136,11 @@ analytical and simulated impedance, phase, and reflection magnitude.
 `run_app()` owns everything matplotlib-related:
 
 - Builds `PipeConfig` and `MembraneConfig` values, then creates one
-  `CoupledPipeSystem` with a pipe and right-boundary membrane.
+  `CoupledPipeSystem` with a pipe and right-boundary distributed membrane.
 - Sets up a `matplotlib` figure with an instantaneous pressure-profile plot,
-  a rolling membrane-displacement trace, an elapsed-time text label, and a
-  readout of analytical membrane impedance and reflection magnitude at the
-  source frequency.
+  an instantaneous full-diameter membrane cross-section for a distributed
+  membrane, or a rolling end-displacement trace for a mass–spring boundary,
+  plus an elapsed-time text label.
 - Drives the simulation forward with `FuncAnimation`, calling
   `system.advance(...)` once per animation frame and updating the line
   data. Blitting is disabled because the membrane trace scrolls and rescales
@@ -138,8 +155,8 @@ live display stays responsive during long simulations.
 `pipe_wave:simulate`, which resolves through `__init__.py` →
 `run.py`'s `simulate()` → `app.run_app()`. `run.py` is deliberately
 kept to just that wrapper — new functionality should go in
-`acoustic_simulation.py`, `membrane.py`, `system.py`, or `app.py`, not here.
+`acoustic_simulation.py`, `membrane.py`, `mass_spring.py`, `system.py`, or `app.py`, not here.
 
-`pipe_wave` exports `WaveSimulation`, `Membrane`, `PipeConfig`,
-`MembraneConfig`, `CoupledPipeSystem`, and `simulate` as its supported public
-API.
+`pipe_wave` exports `WaveSimulation`, `Membrane`, `MassSpring`, `PipeConfig`,
+`MembraneConfig`, `MassSpringConfig`, `CoupledPipeSystem`, and `simulate` as
+its supported public API.

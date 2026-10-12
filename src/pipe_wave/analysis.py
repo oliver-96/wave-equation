@@ -4,7 +4,7 @@ from math import ceil
 
 import numpy as np
 
-from pipe_wave.config import MembraneConfig
+from pipe_wave.config import MassSpringConfig
 
 
 def measurement_steps(
@@ -16,7 +16,7 @@ def measurement_steps(
 
 
 def specific_mechanical_impedance(
-    membrane_config: MembraneConfig, frequency: float
+    mass_spring_config: MassSpringConfig, frequency: float
 ) -> complex:
     """Return the membrane pressure-to-normal-velocity impedance in Pa·s/m."""
     if frequency <= 0:
@@ -24,13 +24,13 @@ def specific_mechanical_impedance(
 
     angular_frequency = 2 * np.pi * frequency
     return (
-        membrane_config.damping
+        mass_spring_config.damping
         + 1j
         * (
-            angular_frequency * membrane_config.mass
-            - membrane_config.stiffness / angular_frequency
+            angular_frequency * mass_spring_config.mass
+            - mass_spring_config.stiffness / angular_frequency
         )
-    ) / membrane_config.area
+    ) / mass_spring_config.area
 
 
 def reflection_coefficient(

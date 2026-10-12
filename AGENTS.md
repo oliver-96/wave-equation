@@ -6,7 +6,8 @@ Guidance for AI coding agents (and humans) working in this repo.
 
 A 1D acoustic wave-equation simulator: `WaveSimulation`, driven by a leapfrog
 finite-difference scheme on a staggered grid, can be coupled to a lumped
-mass–spring–damper `Membrane` at either pipe boundary. A live matplotlib
+mass–spring–damper `MassSpring` boundary or a distributed `Membrane` at either
+pipe boundary. A live matplotlib
 animation visualizes the pipe pressure. See
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the module layout and physics
 model in detail.
@@ -36,6 +37,7 @@ check` will work; use the standard-library test command above and/or a quick
 
 - **Keep physics and UI separate.** Numerical/model code belongs in
   `src/pipe_wave/acoustic_simulation.py`, `src/pipe_wave/membrane.py`,
+  `src/pipe_wave/mass_spring.py`,
   `src/pipe_wave/analysis.py`, or `src/pipe_wave/system.py` and must not
   import matplotlib. Shared boundary contracts live in
   `src/pipe_wave/boundaries.py`; reusable constructor values live in
@@ -46,12 +48,12 @@ check` will work; use the standard-library test command above and/or a quick
   in `LeftBoundaryKind` / `RightBoundaryKind` in `boundaries.py`. Adding a new
   kind means updating its supported-side alias, validation set, and branch in
   `WaveSimulation.apply_boundary_conditions`, plus the physical description.
-- **Membrane coupling is at either boundary.** The `membrane` boundary passes
-  the local acoustic pressure difference to `Membrane.step()` and uses its
-  updated velocity at the corresponding velocity face. A `WaveSimulation`
-  accepts one membrane, so it cannot use a membrane at both ends. Keep the
-  acoustic and mechanical time steps consistent when constructing coupled
-  models.
+- **Boundary devices couple at either boundary.** The `mass_spring` boundary
+  uses `MassSpring.step_from_pipe_cell()` and its resulting volume velocity;
+  the distributed `membrane` boundary advances `Membrane` from the local pipe
+  pressure and uses its disk-area-average velocity. A `WaveSimulation` accepts
+  one device of each kind, so the same device cannot terminate both ends. Keep
+  acoustic and mechanical time steps consistent when constructing coupled models.
 - **Don't change existing numerical formulas incidentally.** If a
   task is about structure/naming/typing/docs, preserve the math in
   `step()` / `apply_boundary_conditions()` exactly — treat changes to
@@ -75,16 +77,16 @@ For a quick coupled-model smoke check:
 
 ```sh
 uv run python -c "
-from pipe_wave import CoupledPipeSystem, MembraneConfig, PipeConfig
+from pipe_wave import CoupledPipeSystem, MassSpringConfig, PipeConfig
 dt = 1e-6
 system = CoupledPipeSystem.from_configs(
     PipeConfig(
         dt=dt,
         left_boundary='velocity_source',
-        right_boundary='membrane',
+        right_boundary='mass_spring',
         cross_sectional_area=0.01,
     ),
-    MembraneConfig(
+    MassSpringConfig(
         mass=0.01, damping=0.02, stiffness=100.0, area=0.01, dt=dt,
     ),
 )

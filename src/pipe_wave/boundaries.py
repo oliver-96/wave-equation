@@ -4,21 +4,27 @@ from typing import Literal, Protocol
 
 
 LeftBoundaryKind = Literal[
-    "open", "closed", "pressure_source", "velocity_source", "membrane"
+    "open", "closed", "pressure_source", "velocity_source", "mass_spring", "membrane"
 ]
-RightBoundaryKind = Literal["open", "closed", "membrane"]
+RightBoundaryKind = Literal["open", "closed", "mass_spring", "membrane"]
 
 _VALID_LEFT_BOUNDARIES: set[LeftBoundaryKind] = {
     "open",
     "closed",
     "pressure_source",
     "velocity_source",
+    "mass_spring",
     "membrane",
 }
-_VALID_RIGHT_BOUNDARIES: set[RightBoundaryKind] = {"open", "closed", "membrane"}
+_VALID_RIGHT_BOUNDARIES: set[RightBoundaryKind] = {
+    "open",
+    "closed",
+    "mass_spring",
+    "membrane",
+}
 
 
-class PressureDrivenBoundary(Protocol):
+class MassSpringBoundary(Protocol):
     """A movable boundary that couples itself to the final pipe half-cell."""
 
     dt: float
@@ -32,3 +38,15 @@ class PressureDrivenBoundary(Protocol):
         pipe_area: float,
     ) -> float:
         """Advance the boundary and return its outward volume velocity."""
+
+
+class MembraneBoundary(Protocol):
+    """A distributed membrane boundary driven by its adjacent pipe pressure."""
+
+    dt: float
+
+    def step(self, pressure: float) -> None:
+        """Advance the membrane with the pipe-end pressure."""
+
+    def average_velocity(self) -> float:
+        """Return the disk-area-average outward normal velocity."""
