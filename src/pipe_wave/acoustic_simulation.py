@@ -37,6 +37,7 @@ class WaveSimulation:
         source_amplitude: float = 1.0,
         source_frequency: float = 100.0,
         cross_sectional_area: float = 1.0,
+        velocity_decay_rate: float = 0.0,
         mass_spring: MassSpringBoundary | None = None,
         membrane: MembraneBoundary | None = None,
     ) -> None:
@@ -49,11 +50,14 @@ class WaveSimulation:
         self.source_amplitude = source_amplitude
         self.source_frequency = source_frequency
         self.cross_sectional_area = cross_sectional_area
+        self.velocity_decay_rate = velocity_decay_rate
         self.mass_spring = mass_spring
         self.membrane = membrane
 
         if cross_sectional_area <= 0:
             raise ValueError("cross_sectional_area must be positive")
+        if not np.isfinite(velocity_decay_rate) or velocity_decay_rate < 0:
+            raise ValueError("velocity_decay_rate must be finite and non-negative")
 
         if left_boundary not in _VALID_LEFT_BOUNDARIES:
             raise ValueError(f"Invalid left boundary: {left_boundary}")
@@ -111,6 +115,7 @@ class WaveSimulation:
             source_amplitude=config.source_amplitude,
             source_frequency=config.source_frequency,
             cross_sectional_area=config.cross_sectional_area,
+            velocity_decay_rate=config.velocity_decay_rate,
             mass_spring=mass_spring,
             membrane=membrane,
         )
@@ -200,6 +205,7 @@ class WaveSimulation:
             self.dt / (self.rho * self.dx)
             * (self.pressure[1:] - self.pressure[:-1])
         )
+        self.velocity[1:self.N] *= np.exp(-self.velocity_decay_rate * self.dt)
 
         # 2. Apply boundary conditions
         self.apply_boundary_conditions()

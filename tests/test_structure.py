@@ -164,6 +164,86 @@ class WaveSimulationConfigurationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid right boundary"):
             WaveSimulation(right_boundary="velocity_source")  # type: ignore[arg-type]
 
+    def test_negative_or_non_finite_velocity_decay_rate_is_rejected(self) -> None:
+        for decay_rate in (-1.0, math.inf, math.nan):
+            with self.subTest(decay_rate=decay_rate):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "velocity_decay_rate must be finite and non-negative",
+                ):
+                    WaveSimulation(velocity_decay_rate=decay_rate)
+
+    def test_zero_velocity_decay_rate_matches_lossless_update(self) -> None:
+        settings = {
+            "cells": 20,
+            "dt": 1e-6,
+            "left_boundary": "closed",
+            "right_boundary": "closed",
+        }
+        implicit_lossless = WaveSimulation(**settings)
+        explicit_lossless = WaveSimulation(velocity_decay_rate=0.0, **settings)
+        pressure = np.linspace(-1.0, 1.0, implicit_lossless.N)
+        velocity = np.linspace(-0.1, 0.1, implicit_lossless.N + 1)
+        implicit_lossless.pressure[:] = pressure
+        explicit_lossless.pressure[:] = pressure
+        implicit_lossless.velocity[:] = velocity
+        explicit_lossless.velocity[:] = velocity
+
+        for _ in range(20):
+            implicit_lossless.step()
+            explicit_lossless.step()
+
+        np.testing.assert_allclose(implicit_lossless.pressure, explicit_lossless.pressure)
+        np.testing.assert_allclose(implicit_lossless.velocity, explicit_lossless.velocity)
+
+    def test_velocity_decay_rate_applies_exact_interior_decay(self) -> None:
+        dt = 1e-3
+        decay_rate = 20.0
+        simulation = WaveSimulation(
+            cells=5,
+            dt=dt,
+            left_boundary="closed",
+            right_boundary="closed",
+            velocity_decay_rate=decay_rate,
+        )
+        simulation.velocity[1:-1] = 0.3
+
+        simulation.step()
+
+        expected_velocity = 0.3 * math.exp(-decay_rate * dt)
+        np.testing.assert_allclose(simulation.velocity[1:-1], expected_velocity)
+        self.assertEqual(simulation.velocity[0], 0.0)
+        self.assertEqual(simulation.velocity[-1], 0.0)
+
+    def test_velocity_decay_rate_reduces_closed_pipe_energy(self) -> None:
+        settings = {
+            "length": 1.0,
+            "cells": 40,
+            "dt": 1e-5,
+            "left_boundary": "closed",
+            "right_boundary": "closed",
+        }
+        lossless = WaveSimulation(**settings)
+        lossy = WaveSimulation(velocity_decay_rate=200.0, **settings)
+        initial_pressure = np.cos(math.pi * lossless.x_pressure / lossless.length)
+        lossless.pressure[:] = initial_pressure
+        lossy.pressure[:] = initial_pressure
+
+        for _ in range(500):
+            lossless.step()
+            lossy.step()
+
+        def acoustic_energy(simulation: WaveSimulation) -> float:
+            pressure_energy = np.sum(
+                simulation.pressure**2 / (2 * simulation.rho * simulation.c**2)
+            ) * simulation.dx
+            velocity_energy = np.sum(
+                simulation.rho * simulation.velocity[1:-1] ** 2 / 2
+            ) * simulation.dx
+            return float(pressure_energy + velocity_energy)
+
+        self.assertLess(acoustic_energy(lossy), acoustic_energy(lossless))
+
     def test_coupled_system_advances_pipe_and_mass_spring(self) -> None:
         dt = 1e-6
         system = CoupledPipeSystem.from_configs(

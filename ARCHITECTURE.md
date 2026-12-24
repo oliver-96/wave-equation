@@ -8,7 +8,8 @@ wave-equation/
 ├── README.md
 ├── AGENTS.md
 ├── ARCHITECTURE.md             (this file)
-├── frequency_sweep.py          analytical/simulated impedance comparison plot
+├── frequency_sweep.py          analytical/simulated mass-spring comparison plot
+├── membrane_frequency_sweep.py coupled distributed-membrane validation plot
 └── src/pipe_wave/
     ├── __init__.py             re-exports the supported package API
     ├── run.py                  thin entry point: simulate() -> app.run_app()
@@ -22,9 +23,9 @@ wave-equation/
     └── app.py                  matplotlib figure/animation setup — the UI layer
 ```
 
-**Import direction**: `run.py` → `app.py` → (`system.py`, `config.py`,
-`analysis.py`), with `system.py` composing `acoustic_simulation.py`,
-`membrane.py`, and `config.py`.
+**Import direction**: `run.py` → `app.py` → (`system.py`, `config.py`), with
+`system.py` composing `acoustic_simulation.py`,
+`membrane.py`, `mass_spring.py`, and `config.py`.
 `acoustic_simulation.py` depends only on the boundary-device protocol in
 `boundaries.py`, not on a concrete membrane. The physics and analysis modules
 have no knowledge of matplotlib or how the simulation is visualized, so they
@@ -40,17 +41,19 @@ pulling in a plotting backend.
 - `velocity` lives at `N + 1` cell faces (`x_velocity`), including
   both domain boundaries (indices `0` and `N`).
 
-`step()` and `advance(duration)` retain the pipe-only API. A membrane is
-provided once, when constructing a `WaveSimulation` with a `membrane`
-boundary.
+`step()` and `advance(duration)` retain the pipe-only API. A boundary device is
+provided once when constructing a `WaveSimulation` with either a `membrane` or
+`mass_spring` boundary.
 
 Each call to `step()` does, in order:
 
 1. Update interior velocity faces from the local pressure gradient.
-2. Apply boundary conditions — this is the only place `velocity[0]`
+2. Apply optional distributed velocity decay, multiplying interior faces by
+   `exp(-velocity_decay_rate * dt)`.
+3. Apply boundary conditions — this is the only place `velocity[0]`
    and `velocity[N]` get their final values for the step.
-3. Update pressure from the velocity divergence.
-4. Advance `time` and the source oscillator's `phase`.
+4. Update pressure from the velocity divergence.
+5. Advance `time` and the source oscillator's `phase`.
 
 `advance(duration)` just calls `step()` enough times to cover
 `duration` seconds at the configured `dt`.
@@ -72,12 +75,10 @@ rejected during construction.
 | `membrane`         | End follows the disk-average velocity of a tensioned axisymmetric membrane |
 
 For a `mass_spring` boundary, the pipe gives the device the nearest cell pressure
-and final half-cell geometry. The membrane solves for its wall pressure using
+and final half-cell geometry. The mass-spring model solves for its wall pressure using
 the acoustic momentum equation over that half-cell, advances its mechanics,
 then returns outward volume velocity. The pipe converts this to end-face
-particle velocity by dividing by `cross_sectional_area`. The application uses
-a `velocity_source` on the left and a `mass_spring` on the right with matching
-areas.
+particle velocity by dividing by `cross_sectional_area`.
 
 For a `membrane` boundary, the pipe passes its adjacent cell pressure directly to
 the axisymmetric membrane model.  The model advances its radial displacement
@@ -91,6 +92,12 @@ from an accumulated `phase` (incremented each step by `2π ·
 source_frequency · dt`) rather than `sin(2π · f · t)` directly — this
 means `source_frequency` can be changed mid-run without a phase
 discontinuity (no sudden jump/impulse injected into the pipe).
+
+`PipeConfig.velocity_decay_rate` is an optional, frequency-independent
+distributed loss rate in s⁻¹. It defaults to `0.0`, preserving the lossless
+model. Positive values decay interior particle velocity each time step; the
+source and boundary-device velocity faces are applied afterwards and are not
+damped by this model.
 
 ## The mass–spring model (`mass_spring.py`)
 
@@ -112,7 +119,7 @@ lumped `MassSpring` boundary.
 
 ## Analytical and measurement helpers (`analysis.py`)
 
-`analysis.py` provides analytical quantities for a configured membrane and
+`analysis.py` provides analytical quantities for a configured mass-spring model and
 single-frequency measurements from simulation samples:
 
 - `specific_mechanical_impedance()` returns pressure-to-normal-velocity
@@ -122,7 +129,7 @@ single-frequency measurements from simulation samples:
   characteristic impedance, `density * sound_speed`.
 - `single_frequency_phasor()` extracts a complex amplitude from equally shaped
   signal and time arrays; the simulated impedance/reflection helpers use it to
-  measure the membrane boundary in a late, steady-state window.
+  measure a boundary response in a late, steady-state window.
 - `measurement_steps()` selects a sample count that covers a caller-specified
   minimum duration and an integer number of drive cycles.
 
@@ -130,6 +137,11 @@ single-frequency measurements from simulation samples:
 for several damping coefficients, lets each coupled model settle, measures an
 integer number of drive cycles (and at least 0.2 s), then overlays the
 analytical and simulated impedance, phase, and reflection magnitude.
+
+`membrane_frequency_sweep.py` validates the full distributed membrane coupling.
+It sweeps 50–500 Hz, measures final-cell pressure, pipe-end disk-average
+velocity, and centre displacement, then plots centre-displacement amplitude,
+boundary-impedance magnitude and phase, and reflection magnitude.
 
 ## The visualization layer (`app.py`)
 
@@ -143,11 +155,11 @@ analytical and simulated impedance, phase, and reflection magnitude.
   plus an elapsed-time text label.
 - Drives the simulation forward with `FuncAnimation`, calling
   `system.advance(...)` once per animation frame and updating the line
-  data. Blitting is disabled because the membrane trace scrolls and rescales
-  as the simulation advances.
+  data. Blitting is disabled because the plot limits and boundary display can
+  change as the simulation advances.
 
-The history trace is intentionally bounded to a short rolling window so the
-live display stays responsive during long simulations.
+The mass-spring history trace is intentionally bounded to a short rolling
+window so the live display stays responsive during long simulations.
 
 ## Entry point (`run.py` / `__init__.py`)
 

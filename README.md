@@ -34,9 +34,15 @@ lumped model is `MassSpring` in `src/pipe_wave/mass_spring.py`. Reusable
 `PipeConfig`, `MembraneConfig`, and `MassSpringConfig` values are assembled into a
 `CoupledPipeSystem` in `src/pipe_wave/system.py`.
 
-The live display shows both the instantaneous pressure profile along the tube
-and a rolling trace of centre membrane displacement. It also reports the
-membrane parameters used by the live simulation.
+`PipeConfig.velocity_decay_rate` adds optional, frequency-independent
+distributed pipe loss in s⁻¹. It defaults to `0.0` (the original lossless
+pipe); a positive value exponentially damps interior particle velocity at each
+time step without changing the boundary-device models.
+
+The live display shows the instantaneous pressure profile along the tube and
+the instantaneous full-diameter cross-section of the distributed membrane.
+When configured with a mass-spring boundary instead, the second plot shows its
+end displacement over time.
 
 ## Frequency sweep
 

@@ -20,6 +20,7 @@ class PipeConfig:
     source_amplitude: float = 1.0
     source_frequency: float = 100.0
     cross_sectional_area: float = 1.0
+    velocity_decay_rate: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def default_mass_spring_configs() -> tuple[PipeConfig, MassSpringConfig]:
         source_amplitude=0.0001,
         source_frequency=80,
         cross_sectional_area=mass_spring_config.area,
+        velocity_decay_rate=0.0,
     )
     return pipe_config, mass_spring_config
 
@@ -83,5 +85,6 @@ def default_membrane_configs() -> tuple[PipeConfig, MembraneConfig]:
         source_amplitude=0.0001,
         source_frequency=277.8,
         cross_sectional_area=pi * membrane_config.radius**2,
+        velocity_decay_rate=0.0,
     )
     return pipe_config, membrane_config

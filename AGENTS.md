@@ -7,8 +7,8 @@ Guidance for AI coding agents (and humans) working in this repo.
 A 1D acoustic wave-equation simulator: `WaveSimulation`, driven by a leapfrog
 finite-difference scheme on a staggered grid, can be coupled to a lumped
 mass–spring–damper `MassSpring` boundary or a distributed `Membrane` at either
-pipe boundary. A live matplotlib
-animation visualizes the pipe pressure. See
+pipe boundary. A live matplotlib animation visualizes the pipe pressure and
+the active boundary displacement. See
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the module layout and physics
 model in detail.
 
@@ -25,6 +25,7 @@ uv sync                 # install/update the environment from uv.lock
 uv run wave-equation    # run the console-script entry point (opens the plot)
 uv run python -m pipe_wave.run   # equivalent, direct module invocation
 uv run python -m unittest discover -s tests  # run the structural/API tests
+uv run python membrane_frequency_sweep.py  # validate distributed coupling
 uv add <package>        # add a runtime dependency
 ```
 
@@ -59,6 +60,9 @@ check` will work; use the standard-library test command above and/or a quick
   `step()` / `apply_boundary_conditions()` exactly — treat changes to
   the actual finite-difference update as a distinct, explicitly-
   requested kind of task.
+- **Pipe loss is opt-in.** `PipeConfig.velocity_decay_rate` is a non-negative
+  distributed velocity-decay rate in s⁻¹. Zero preserves the lossless pipe;
+  the decay applies only to interior velocity faces before boundary conditions.
 - **Type hints matter here**: methods that return a value should be
   annotated with the real return type (not `-> None` out of habit —
   that mistake has happened before in this repo).
@@ -98,3 +102,8 @@ print('finite:', __import__('numpy').isfinite(system.pipe.pressure).all())
 
 and/or run `uv run wave-equation` to confirm the animation window still
 opens and updates.
+
+For the distributed membrane, use `default_membrane_configs()` or run
+`uv run python membrane_frequency_sweep.py`; it measures final-cell pressure,
+pipe-end disk-average velocity, and membrane-centre displacement across the
+configured sweep frequencies.
