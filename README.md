@@ -17,6 +17,37 @@ uv run wave-equation
 
 ## Verify
 
+For the separate physical speaker signal generator, run:
+
+```sh
+uv run python -m pipe_wave.sine
+```
+
+Its dashboard mixes multiple zero-phase tones with individually adjustable
+frequency and amplitude sliders (with numeric inputs for precise values). Select
+a tone to cycle through a frequency range; other tones keep playing. Choose
+stepped mode with a step and dwell time, or enable smooth glide and set the
+duration for a full cycle. Choose whether each cycle returns to the start or
+goes up and down. For a smooth up-and-down cycle, the duration covers the full
+round trip. Cycles repeat until stopped, using the selected tone's mix level. Changes to cycle settings
+take effect when you start the sweep again.
+The waveform plot is a static preview of the combined tones against time in
+milliseconds. Its adjustable time window defaults to 20 ms. It updates when
+tone settings change, including the displayed frequency during a sweep.
+Each amplitude ranges from 0 to 1. When their sum exceeds 1, all tones are
+scaled proportionally to keep the combined signal within the output range.
+Each row's output level shows its effective amplitude after this scaling.
+Use the X beside a tone to remove it; start the physical amplifier at low volume.
+
+In **Pair profiling**, set the range, frequency step, amplitude per tone and
+seconds per pair. The dashboard estimates the total run time before you start.
+It includes 0 Hz once even if the range starts above zero. Each unordered
+pair plays once, grouped by increasing higher frequency. The first pair
+(0, 0) is silent, (0, f) plays one tone, and (f, f) adds two identical tones.
+Each pair starts at zero phase. The mixer limit caps each equal amplitude
+at 0.5 even for a silent partner. The run stops automatically after the last
+pair. **Stop output** ends it early and **Play tones** restores the mixer.
+
 ```sh
 uv run python -m unittest discover -s tests -v
 ```
