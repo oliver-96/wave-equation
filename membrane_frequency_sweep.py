@@ -1,7 +1,7 @@
 """Validate the coupled distributed membrane with a frequency sweep.
 
 Run with ``uv run python membrane_frequency_sweep.py``.  At each drive
-frequency the script measures phasors of the final pipe-cell pressure, the
+frequency the script solves for phasors of the final pipe-cell pressure, the
 pipe-end (disk-average) velocity, and the membrane-centre displacement.
 """
 
@@ -13,6 +13,7 @@ import numpy as np
 
 from pipe_wave.analysis import (
     measurement_steps,
+    membrane_frequency_response,
     reflection_coefficient,
     single_frequency_phasor,
 )
@@ -21,7 +22,7 @@ from pipe_wave.system import CoupledPipeSystem
 
 
 # Covers the first three axisymmetric modes (about 121, 278, and 434 Hz).
-FREQUENCIES = np.arange(50.0, 501.0, 5.0)
+FREQUENCIES = np.linspace(50.0, 500.0, 9001)
 SETTLING_DURATION = 0.25
 MINIMUM_MEASUREMENT_DURATION = 0.2
 
@@ -33,7 +34,7 @@ def steady_state_phasors(
     settling_duration: float = SETTLING_DURATION,
     minimum_measurement_duration: float = MINIMUM_MEASUREMENT_DURATION,
 ) -> tuple[complex, complex, complex]:
-    """Return ``p(L)``, pipe-end velocity, and centre-displacement phasors."""
+    """Estimate phasors by time stepping for comparison with the direct solve."""
     system = CoupledPipeSystem.from_configs(
         pipe_config,
         membrane_config=membrane_config,
@@ -98,10 +99,10 @@ def main() -> None:
 
     for completed, frequency in enumerate(FREQUENCIES, start=1):
         pipe_config = replace(base_pipe_config, source_frequency=frequency)
-        pressure, average_velocity, centre_displacement = steady_state_phasors(
-            pipe_config,
-            membrane_config,
-        )
+        response = membrane_frequency_response(pipe_config, membrane_config)
+        pressure = response.pressure[-1]
+        average_velocity = response.velocity[-1]
+        centre_displacement = response.displacement[0]
         if average_velocity == 0:
             raise ValueError("membrane boundary velocity phasor must not be zero")
         impedance = pressure / average_velocity
@@ -114,7 +115,8 @@ def main() -> None:
             )
         )
         centre_displacements.append(abs(centre_displacement))
-        show_progress(completed, len(FREQUENCIES), started_at)
+        if completed % 100 == 0 or completed == len(FREQUENCIES):
+            show_progress(completed, len(FREQUENCIES), started_at)
 
     centre_displacements = np.asarray(centre_displacements)
     boundary_impedances = np.asarray(boundary_impedances)

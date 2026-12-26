@@ -94,8 +94,27 @@ To validate the full distributed membrane coupling, run:
 uv run python membrane_frequency_sweep.py
 ```
 
-It sweeps 50–500 Hz and plots the membrane-centre displacement, the measured
-pipe-end impedance magnitude and phase, and the boundary reflection magnitude.
+The linear frequency-domain solver sweeps 50–500 Hz in 0.05 Hz steps.
+It plots centre displacement, pipe-end impedance magnitude and phase, and
+reflection magnitude. Each point solves directly for the periodic response
+without a settling interval. The live simulator still uses time stepping.
+
+To reconstruct a settled membrane profile at any time, use the same configs
+as the live model. The drive frequency comes from `pipe.source_frequency`.
+
+```python
+from pipe_wave.analysis import membrane_frequency_response
+from pipe_wave.config import default_membrane_configs
+
+pipe, membrane = default_membrane_configs()
+response = membrane_frequency_response(pipe, membrane)
+print(abs(response.displacement[0]))  # centre peak amplitude in metres
+profile = response.displacement_at(0.002)  # radial displacement after 2 ms
+```
+
+The solver supports a left velocity source and a right axisymmetric membrane.
+For multiple tones, solve once per tone and sum the profiles at the same time.
+This assumes linear motion and excludes startup transients and harmonic generation.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the code is laid out
 and how the numerical model works, and [`AGENTS.md`](AGENTS.md) for

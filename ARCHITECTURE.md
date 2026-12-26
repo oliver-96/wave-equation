@@ -138,10 +138,24 @@ for several damping coefficients, lets each coupled model settle, measures an
 integer number of drive cycles (and at least 0.2 s), then overlays the
 analytical and simulated impedance, phase, and reflection magnitude.
 
-`membrane_frequency_sweep.py` validates the full distributed membrane coupling.
-It sweeps 50–500 Hz, measures final-cell pressure, pipe-end disk-average
-velocity, and centre displacement, then plots centre-displacement amplitude,
-boundary-impedance magnitude and phase, and reflection magnitude.
+`membrane_frequency_response()` solves the linear coupled response at one
+frequency. It uses peak phasors with the convention `Re(X exp(iωt))` at the
+stored simulation time. With `q = exp(iωdt)`, the stored membrane velocity
+is `(1 - 1/q) W / dt`. The sine source is sampled before the time increment,
+so the stored left velocity has phasor `-i A / q`.
+
+A two-by-two transfer matrix propagates final-cell pressure and disk-average
+velocity back to the source through the staggered pipe, including exponential
+decay on interior faces. The resulting source constraint closes the radial
+finite-difference equations with final-cell pressure as an additional unknown.
+The solver then reconstructs every pipe pressure and face velocity.
+Use a stable, spatially resolved grid as for time stepping.
+
+`membrane_frequency_sweep.py` uses this direct solution from 50–500 Hz in
+0.05 Hz steps. It retains `steady_state_phasors()` for time-domain comparisons.
+Impedance uses final-cell pressure divided by stored end velocity. Reflection
+uses the existing lossless reference impedance ρc. Both are grid-based
+estimates subject to the half-cell and half-step offsets.
 
 ## The visualization layer (`app.py`)
 
